@@ -1,0 +1,42 @@
+# Python dependencies for the notebooks and SuperdropNet scripts in this repo.
+# Tested to install and import with Python 3.15.2 (December 2026).
+# Install with: pip install -r requirements.txt
+# Optional: CPU-only torch (much smaller download, no CUDA libraries):
+#   uv pip install -r requirements.txt --torch-backend=cpu
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+# (Don't pass --extra-index-url to uv: it would take requests etc. from the
+#  PyTorch index, which only has old versions.)
+
+# Core numerics / data handling
+numpy>=2.5
+pandas>=3.1
+scipy>=1.18
+xarray>=2026.12
+dask[array]>=2026.11   # used via xr.open_mfdataset / chunked loading
+netCDF4>=1.7.5         # default xarray NetCDF backend
+h5netcdf>=1.8          # explicitly requested via engine="h5netcdf"
+
+# Plotting
+matplotlib>=3.11
+seaborn>=0.13.2
+cartopy>=0.26
+
+# Machine learning (SuperdropNet, TorchScript export)
+torch>=2.15
+
+# Data catalogs (notebooks/get_bc_4xCO2.ipynb)
+intake>=2.0
+intake-esm>=2025.12
+
+# Utilities
+requests>=2.34
+tqdm>=4.70
+
+# Jupyter kernel (notebooks use %autoreload, %%timeit)
+ipykernel
+
+# Non-Python dependencies (not installable via pip):
+#   - Julia packages for superdropnet/calculate_2moment.jl:
+#       CloudMicrophysics, CSV, DataFrames
+#   - CDO for the shell scripts in src/ (module load cdo/2.5.0-gcc-11.2.0)
+#   - FTorch (see ICON-SuperdropNet.md) for coupling SuperdropNet to ICON

@@ -142,10 +142,12 @@ class SuperdropNetInferenceModel(torch.nn.Module):
         if self.pretrained_path is None:
             raise ValueError('Pretrained path is required for evaluation.')
         else:
+            # weights_only=False: torch>=2.6 defaults to True, which rejects the
+            # non-tensor metadata stored in Lightning checkpoints.
             if torch.cuda.is_available():
-                saved_ckpt = torch.load(self.pretrained_path)
+                saved_ckpt = torch.load(self.pretrained_path, weights_only=False)
             else:
-                saved_ckpt = torch.load(self.pretrained_path, map_location=torch.device('cpu'))
+                saved_ckpt = torch.load(self.pretrained_path, map_location=torch.device('cpu'), weights_only=False)
             state_dict = saved_ckpt['state_dict']
             # remove 'model.' from the keys
             new_state_dict = {}
