@@ -14,7 +14,7 @@ scheme = CMP.SB2006(FT)   # Seifert & Beheng 2006, standard parameters
 
 # --- Initial conditions (q_liq0 in kg/m^3, converted to kg/kg below) ---
 q_liq0_vol = FT[1e-3, 1e-3, 2.5e-3]   # cloud water content [kg/m^3]
-N_liq0     = FT[1e8, 6e8, 1e8]        # cloud droplet number density [1/m^3]
+N_liq0     = FT[1.08662911e+08, 6e8, 1e8]        # cloud droplet number density [1/m^3]
 
 # --- Time stepping ---
 dt = FT(20.0)              # time step length [s]
@@ -35,21 +35,21 @@ function integrate(q_liq0, N_liq0)
 
     for step in 1:n_steps
         # Autoconversion: cloud droplets colliding to form rain
-        au = CM2.autoconversion(scheme.acnv, q_liq, q_rai, ρ, N_liq)
+        au = CM2.autoconversion(scheme.acnv, scheme.pdf_c, q_liq, q_rai, ρ, N_liq)
 
         # Accretion: raindrops collecting cloud droplets
         acc = CM2.accretion(scheme, q_liq, q_rai, ρ, N_liq)
 
         # Liquid self-collection: cloud droplets merging into larger cloud droplets
-        dN_liq_sc = CM2.liquid_self_collection(scheme.acnv, q_liq, ρ, au.dN_liq_dt)
+        dN_liq_sc = CM2.cloud_liquid_self_collection(scheme.acnv, scheme.pdf_c, q_liq, ρ, au.dN_lcl_dt)
 
         # Rain self-collection and breakup: raindrops merging / breaking up
         rain = CM2.rain_self_collection_and_breakup(scheme, q_rai, ρ, N_rai)
 
         # Total tendencies
-        dq_liq_dt = au.dq_liq_dt + acc.dq_liq_dt
+        dq_liq_dt = au.dq_lcl_dt + acc.dq_lcl_dt
         dq_rai_dt = au.dq_rai_dt + acc.dq_rai_dt
-        dN_liq_dt = au.dN_liq_dt + acc.dN_liq_dt + dN_liq_sc
+        dN_liq_dt = au.dN_lcl_dt + acc.dN_lcl_dt + dN_liq_sc
         dN_rai_dt = au.dN_rai_dt + acc.dN_rai_dt + rain.sc + rain.br
 
         # Forward Euler update (clamp to physically valid, non-negative values)

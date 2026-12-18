@@ -292,8 +292,12 @@ class WrappedSuperdropNet(torch.nn.Module):
         # Avoid division by zero; torch.where returns 0 if denominator is zero
         tau = torch.where(self.lo_arr != 0, all_moments_in[:, 2] / self.lo_arr, 0)
         
-        # Create rm and nu tensors
+        # rm: in training, rm is the *initial* mean radius of each McSnow run and stays constant in time.
+        # It is not available in ICON, so it is fixed at 13 um. Do not derive it from the current xc:
+        # the network is very sensitive to rm, and a drifting rm (13 -> 13.6 um) delays the
+        # cloud-to-rain conversion by ~2700 s compared to McSnow.
         rm = torch.full_like(self.lo_arr, 13e-6)
+        # nu: shape parameter of the cloud droplet distribution, kept fixed at 1
         nu = torch.ones_like(self.lo_arr)
         
         # Concatenate model parameters along the last dimension
@@ -309,9 +313,14 @@ class WrappedSuperdropNet(torch.nn.Module):
         
         This method ensures physical consistency of the predicted moments by:
           1. Enforcing non-negative moments
-          2. Irreversibility, only cloud to rain
-          3. Maintaining liquid water conservation between cloud and rain water
+          2. Irreversibility, only cloud to rain (Lr may not decrease, Nc may not increase)
+          3. Maintaining liquid water conservation between cloud and rain water (Lc = Lo - Lr)
           4. Setting output moments to zero when input moments were negligible
+
+        Mass conservation derives Lc from the predicted Lr (as in the original SuperdropNet
+        repo for training and inference), not Lr from Lc. The network's Lc update is unreliable:
+        before rain onset it is a constant small negative bias, which with Lr = Lo - Lc creates
+        rain mass without rain drops (Nr = 0) and drives the model out of its training distribution.
         
         Args:
             moments_out (torch.Tensor): Predicted moments, shape (batch_size, 4)
@@ -324,16 +333,13 @@ class WrappedSuperdropNet(torch.nn.Module):
         moments_out = torch.clamp(moments_out, min=0.0)
 
         # Irreversibility constraint:
-        # Accretion, autoconversion, and evaporation should not lead to an increase in qc or a decrease in qr.
-        # mask out cases where delta qc > 0 | delta qr < 0
-        mask_delta = (moments_out[:, 0] - all_moments_in[:, 0]) > 0 
-        moments_out[mask_delta, 0] = all_moments_in[mask_delta, 0]
+        # Accretion, autoconversion, and self-collection should not lead to a decrease in qr
+        # or an increase in qnc. qr is also capped at the total liquid water lo.
+        moments_out[:, 2] = torch.minimum(torch.maximum(moments_out[:, 2], all_moments_in[:, 2]), self.lo_arr)
+        moments_out[:, 1] = torch.minimum(moments_out[:, 1], all_moments_in[:, 1])
 
-        mask_delta_qnc = (moments_out[:, 1] - all_moments_in[:, 1]) > 0
-        moments_out[mask_delta_qnc, 1] = all_moments_in[mask_delta_qnc, 1]
-
-        # mass conservation constraint:
-        moments_out[:, 2] = self.lo_arr - moments_out[:, 0]
+        # mass conservation constraint: qc follows from qr (qc cannot increase since qr cannot decrease)
+        moments_out[:, 0] = self.lo_arr - moments_out[:, 2]
 
         # Create a mask where the first input moment (qc) is < q_crit=1.e-9
         #  AND qr < qr_crit = 0
